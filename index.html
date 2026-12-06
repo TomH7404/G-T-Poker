@@ -150,9 +150,38 @@ button:focus-visible{outline:3px solid var(--ivory);outline-offset:2px}
 .res li{display:flex;justify-content:space-between;gap:1em;font-variant-numeric:tabular-nums}
 .res li span{color:var(--ink-dim)}
 .endbtn{width:min(320px,100%)}
+.dh{display:flex;flex-direction:column;align-items:center;gap:.7em;padding:.8em 1.2em}
+.dh .dn{font-weight:700;font-size:1.4em}
+.dn.p1{color:var(--p1)} .dn.p2{color:var(--p2)}
+.dh .die{--ds:clamp(64px,15vmin,120px);width:var(--ds);height:var(--ds);padding:calc(var(--ds)*.15);flex:none}
+.dh .btn{width:min(260px,100%)}
+.dh .big{margin:0;font-weight:700;font-size:1.3em;color:var(--ink)}
+.dh .hint{min-height:0}
+.mid{display:flex;flex-direction:column;align-items:center;gap:.5em;width:100%}
+.pickrow{display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap}
+.pickrow .btn{min-height:2.6em;padding:.2em 1em;font-size:1em;width:auto}
 .brand,.pt,.box h1,.res h2{font-weight:700}
 :root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 [hidden]{display:none!important}
+/* Modus 2 gegen 2 */
+.mdie{width:1.9em;height:1.9em;padding:.28em;border-radius:.4em;background:var(--ivory);display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);flex:none}
+.mdie i{border-radius:50%;margin:6%}
+.mdie i.on{background:var(--pip)}
+.mini{display:flex;gap:.3em;flex-wrap:wrap;justify-content:center}
+.lockrow{display:flex;align-items:center;justify-content:space-between;gap:.6em;flex-wrap:wrap;padding:.5em .7em;border-radius:12px;background:rgba(0,0,0,.26);font-weight:600}
+.lockrow b{color:var(--pc)}
+.cands{display:grid;gap:8px;padding-top:.4em}
+.cand{display:flex;flex-direction:column;align-items:center;gap:.5em;padding:.7em;border-radius:14px;background:rgba(0,0,0,.26);border:2px solid transparent}
+.cand.on{border-color:var(--pc);background:rgba(255,255,255,.08)}
+.cand .cn{font-weight:700;font-size:1.05em}
+.btn.wide{grid-column:1/-1}
+.box .seg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.box .seg .btn{margin:0;min-height:2.6em}
+.btn.sel{background:var(--ivory);color:var(--on-pc)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.two input{min-width:0}
+.c.play.pv{opacity:.8;cursor:default}
+.c.play.pv:active{transform:none}
 @media (prefers-reduced-motion:reduce){#app{transition-duration:.01s}.die.shake{animation:none}}
 </style>
 <div id="app">
@@ -217,14 +246,16 @@ const app=$('#app'),panel=$('#panel'),sheetEl=$('#sheet'),overlay=$('#overlay');
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
 function fresh(names){
-  return {phase:'start',names:names||['Spieler 1','Spieler 2'],cur:0,dice:[0,0,0,0,0],
-    held:[false,false,false,false,false],rolls:0,all5:false,sel:null,sheet:freshSheet()};
+  const nm=names||['Spieler 1','Spieler 2'];
+  return {phase:'start',mode:'1v1',names:nm,sn:nm.slice(0,2),pn:['Spieler 1','Spieler 2','Spieler 3','Spieler 4'],team:null,
+    sub:0,lock:null,decide:false,cand:null,useIdx:1,
+    cur:0,dice:[0,0,0,0,0],held:[false,false,false,false,false],rolls:0,all5:false,sel:null,draw:{d:[0,0]},sheet:freshSheet()};
 }
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
 function load(){
   try{
     const s=JSON.parse(localStorage.getItem(KEY)||'null');
-    if(s&&(s.phase==='play'||s.phase==='end')&&Array.isArray(s.names)&&s.sheet&&s.sheet.length===2
+    if(s&&(s.phase==='play'||s.phase==='end'||(s.phase==='draw'&&s.draw&&s.draw.d&&s.draw.d.length===2))&&Array.isArray(s.names)&&s.sheet&&s.sheet.length===2
       &&s.sheet.every(p=>p.length===3&&p.every(c=>c.length===F.length))&&s.dice&&s.dice.length===5&&s.held&&s.held.length===5) return s;
   }catch(e){}
   return null;
@@ -247,41 +278,67 @@ function renderDice(anim,idx){
   }).join('');
 }
 
+function mini(d){return d.map(v=>'<span class="mdie">'+pips(v)+'</span>').join('');}
 function renderPanel(){
+  const two=S.mode==='2v2',dec=two&&S.decide;
   const pts=matchPts(S.sheet),c=S.cur,r=S.rolls;
+  const who=two?S.team[c][S.sub]:S.names[c];
   const dots=[0,1,2].map(i=>'<i class="'+(i<r?'on':'')+'"></i>').join('');
   let hint;
-  if(r===0) hint='Tippe auf Würfeln, um deinen Zug zu beginnen.';
-  else if(S.sel) hint='Passt? Dann den Eintrag bestätigen. Ein anderes Feld antippen ändert die Wahl.';
-  else if(r<3) hint='Würfel antippen = behalten. Rote Felder bringen Punkte, violette sind Streichfelder (0).';
+  if(dec)hint=S.sel?'Passt? Dann den Eintrag bestätigen. Ein anderes Feld antippen ändert die Wahl.':'Wähle oben einen der beiden Würfe, dann ein Feld in der Karte. Rote Felder bringen Punkte, violette sind Streichfelder (0).';
+  else if(two&&S.sub===0)hint=r===0?'Tippe auf Würfeln. Dein Ergebnis wird danach eingeloggt, dann würfelt '+esc(S.team[c][1])+'.':r<3?'Würfel antippen = behalten. Zufrieden? Dann Ergebnis einloggen.':'Letzter Wurf. Ergebnis einloggen.';
+  else if(two)hint=r===0?'Tippe auf Würfeln. Danach wählt ihr einen der beiden Würfe.':r<3?'Würfel antippen = behalten. Fertig? Dann weiter zur Auswahl.':'Letzter Wurf. Weiter zur Auswahl.';
+  else if(r===0)hint='Tippe auf Würfeln, um deinen Zug zu beginnen.';
+  else if(S.sel)hint='Passt? Dann den Eintrag bestätigen. Ein anderes Feld antippen ändert die Wahl.';
+  else if(r<3)hint='Würfel antippen = behalten. Rote Felder bringen Punkte, violette sind Streichfelder (0).';
   else hint='Letzter Wurf. Tippe ein freies Feld in der Karte an.';
-  const val=S.sel?score(S.dice,srv(),F[S.sel.f].k):0;
+  const val=S.sel?score(curDice(),curServed(),F[S.sel.f].k):0;
   const okSub=S.sel?F[S.sel.f].l+' · Reihe '+(S.sel.r+1)+' = '+val:'erst ein Feld wählen';
   const canRoll=r<3&&!(r>0&&S.held.every(Boolean));
   const left=3-r;
   const card=i=>'<div class="pcard p'+(i+1)+(c===i?' act':'')+'"><span class="nm">'+esc(S.names[i])+'</span><span class="pt">'+pts[i]+'</span></div>';
+  let turn,mid,btns;
+  if(dec){
+    turn='<div class="turn"><span class="who">'+esc(S.team[c][1])+' wählt</span><span class="rolls"><em>Auswahl</em></span></div>';
+    mid='<div class="cands">'+[0,1].map(k=>{
+      const cs=S.cand[k];
+      return '<button class="cand'+(S.useIdx===k?' on':'')+'" data-act="useset" data-k="'+k+'" aria-label="Wurf von '+esc(S.team[c][k])+'">'+
+        '<span class="cn">'+esc(S.team[c][k])+(cs.all5?' · serviert':'')+'</span><span class="mini">'+mini(cs.dice)+'</span></button>';
+    }).join('')+'</div>';
+    btns='<div class="btns"><button class="btn ok wide" data-act="ok"'+(S.sel?'':' disabled')+'>Eintragen<small>'+okSub+'</small></button></div>';
+  }else{
+    turn='<div class="turn"><span class="who">'+esc(who)+' ist dran</span><span class="rolls" aria-label="Wurf '+r+' von 3">'+dots+'<em>'+r+'/3</em></span></div>';
+    mid='<div class="dice" id="dice"></div>'+(two&&S.sub===1&&S.lock?
+      '<div class="lockrow"><span>Eingeloggt von <b>'+esc(S.team[c][0])+'</b>'+(S.lock.all5?' · serviert':'')+'</span><span class="mini">'+mini(S.lock.dice)+'</span></div>':'');
+    const second=two?
+      '<button class="btn ok" data-act="lock"'+(r>0?'':' disabled')+'>'+(S.sub===0?'Einloggen':'Zur Auswahl')+'<small>'+(S.sub===0?'Wurf übernehmen':'beide Würfe vergleichen')+'</small></button>':
+      '<button class="btn ok" data-act="ok"'+(S.sel?'':' disabled')+'>Eintragen<small>'+okSub+'</small></button>';
+    btns='<div class="btns"><button class="btn roll" data-act="roll"'+(canRoll?'':' disabled')+'>'+(r===0?'Würfeln':'Nochmal würfeln')+'<small>'+left+(left===1?' Wurf':' Würfe')+' übrig</small></button>'+second+'</div>';
+  }
   panel.innerHTML=
     '<div class="top"><div class="brand">Würfelpoker</div><button class="menuBtn" data-act="menu">Menü</button></div>'+
-    '<div><div class="score">'+card(0)+card(1)+'</div><div class="cap">Punkte aus den Reihen (Zwischenstand)</div></div>'+
-    '<div class="turn"><span class="who">'+esc(S.names[c])+' ist dran</span><span class="rolls" aria-label="Wurf '+r+' von 3">'+dots+'<em>'+r+'/3</em></span></div>'+
-    '<div class="dice" id="dice"></div>'+
-    '<p class="hint">'+hint+'</p>'+
-    '<div class="btns">'+
-      '<button class="btn roll" data-act="roll"'+(canRoll?'':' disabled')+'>'+(r===0?'Würfeln':'Nochmal würfeln')+'<small>'+left+(left===1?' Wurf':' Würfe')+' übrig</small></button>'+
-      '<button class="btn ok" data-act="ok"'+(S.sel?'':' disabled')+'>Eintragen<small>'+okSub+'</small></button>'+
-    '</div>';
+    '<div><div class="score">'+card(0)+card(1)+'</div><div class="cap">'+(two?'Team-Punkte':'Punkte')+' aus den Reihen (Zwischenstand)</div></div>'+
+    turn+mid+'<p class="hint">'+hint+'</p>'+btns;
   renderDice(false);
 }
+function canPick(){return S.mode==='2v2'?!!S.decide:S.rolls>0;}
+function curSet(){return (S.mode==='2v2'&&S.decide&&S.cand)?S.cand[S.useIdx]:null;}
+function curDice(){const c=curSet();return c?c.dice:S.dice;}
+function curServed(){const c=curSet();return c?c.all5:srv();}
 
 function srv(){return S.all5!==undefined?S.all5:S.rolls===1;}
 const zc=(f,r)=>' fr'+(f%2?' z':'')+(f===6?' sep':'')+(r>0?' cs':'');
 function cell(i,r,f){
   const e=S.sheet[i][r][f];
   if(e) return '<div class="c p'+(i+1)+' set'+(e.s?' srv':'')+zc(f,r)+'">'+e.v+'</div>';
-  if(i===S.cur&&S.phase==='play'&&S.rolls>0&&!busy){
-    const k=F[f].k,v=score(S.dice,srv(),k);
+  if(i===S.cur&&S.phase==='play'&&!busy&&S.mode==='2v2'&&!S.decide&&S.rolls>0){
+    const k=F[f].k,v=score(S.dice,srv(),k),sv=srv()&&v>0&&COMBO.indexOf(k)>-1;
+    return '<div class="c p'+(i+1)+' play pv'+(v>0?' good':' zero')+(sv?' srv':'')+zc(f,r)+'">'+v+'</div>';
+  }
+  if(i===S.cur&&S.phase==='play'&&canPick()&&!busy){
+    const k=F[f].k,v=score(curDice(),curServed(),k);
     const sel=S.sel&&S.sel.r===r&&S.sel.f===f;
-    const sv=srv()&&v>0&&COMBO.indexOf(k)>-1;
+    const sv=curServed()&&v>0&&COMBO.indexOf(k)>-1;
     return '<button class="c p'+(i+1)+' play'+(v>0?' good':' zero')+(sel?' sel':'')+(sv?' srv':'')+zc(f,r)+
       '" data-act="pick" data-r="'+r+'" data-f="'+f+'" aria-label="'+F[f].l+', Reihe '+(r+1)+', ergibt '+v+'">'+v+'</button>';
   }
@@ -327,8 +384,78 @@ const RULES='<ul>'+
  '<li><b>Full</b> (3 + 2) 20, <b>Straße</b> 30, <b>Poker</b> (genau 4 gleiche) 40. Fünf gleiche sind kein Poker.</li>'+
  '<li><b>Serviert</b> = ein Wurf, mit dem du alle 5 Würfel wirfst (im 1., 2. oder 3. Wurf, ohne einen Würfel zu halten). Dann Full 25, Straße 35, Poker 45. Ein Punkt im Feld markiert das.</li>'+
  '<li><b>Grande</b> (5 gleiche) 50. <b>Full Grande</b> (5 gleiche serviert) 100.</li>'+
+ '<li>Wer beginnt, wird mit einem Würfel ausgelost (höhere Zahl beginnt) oder direkt gewählt. Die linke Spalte gehört immer Spieler 1.</li>'+
+ '<li><b>Modus 2 gegen 2:</b> Pro Zug würfelt zuerst Spieler 1 des Teams und loggt sein Ergebnis ein, dann würfelt Spieler 2. Danach wählt das Team einen der beiden Würfe und ein Feld. Alles andere bleibt gleich.</li>'+
  '<li>Pro Reihe gewinnt, wer mehr Punkte hat: Reihe 1 = 1, Reihe 2 = 2, Reihe 3 = 3 Punkte. Gleichstand: keine Punkte.</li>'+
 '</ul>';
+
+/* ---------- Auslosung: wer beginnt ---------- */
+const drawBusy=[false,false];
+function paintHalf(p){
+  const el=document.getElementById('dh'+p);
+  if(el)el.innerHTML=drawHalf(p);
+}
+function updateDraw(){
+  if(S.phase!=='draw')return;
+  [0,1].forEach(p=>{if(!drawBusy[p])paintHalf(p);});
+  const m=document.getElementById('dmid');
+  if(m)m.innerHTML=drawMid();
+}
+function drawRoll(p){
+  if(S.phase!=='draw'||S.draw.d[p]||drawBusy[p])return;
+  drawBusy[p]=true;sndRoll(1);
+  const v=rnd6();
+  paintHalf(p);
+  let n=0;
+  const t=setInterval(()=>{
+    const el=document.querySelector('.ddie[data-p="'+p+'"]');
+    if(el){el.classList.remove('blank');el.innerHTML=pips(1+Math.floor(Math.random()*6));}
+    if(++n>=7){clearInterval(t);finishDraw(p,v);}
+  },65);
+}
+function finishDraw(p,v){
+  drawBusy[p]=false;
+  if(S.phase!=='draw')return;
+  S.draw.d[p]=v;save();afterDraw();
+}
+function afterDraw(){
+  updateDraw();
+  const d=S.draw.d;
+  if(d[0]&&d[1]&&d[0]===d[1]){
+    setTimeout(()=>{
+      if(S.phase==='draw'&&S.draw.d[0]&&S.draw.d[0]===S.draw.d[1]){S.draw.d=[0,0];save();updateDraw();}
+    },1700);
+  }
+}
+function startPlay(first){
+  S.cur=first;S.phase='play';S.rolls=0;S.all5=false;S.sel=null;S.sub=0;S.lock=null;S.decide=false;S.cand=null;S.useIdx=1;
+  S.dice=[0,0,0,0,0];S.held=[false,false,false,false,false];
+  save();render();
+}
+function drawHalf(p){
+  const d=S.draw.d,o=1-p,both=d[0]>0&&d[1]>0,tie=both&&d[0]===d[1];
+  let st;
+  if(!d[p])st='<button class="btn go" data-act="drawroll" data-p="'+p+'"'+(drawBusy[p]?' disabled':'')+'>Würfeln</button>';
+  else if(!both)st='<p class="hint">Warte auf '+esc(S.names[o])+' …</p>';
+  else if(tie)st='<p class="big">Gleichstand. Gleich nochmal!</p>';
+  else st='<p class="big">'+esc(S.names[d[0]>d[1]?0:1])+' beginnt!</p>';
+  const disp=
+    '<div class="die ddie'+(d[p]?'':' blank')+'" data-p="'+p+'" aria-label="Auslosungswürfel von '+esc(S.names[p])+': '+(d[p]||'noch nicht geworfen')+'">'+pips(d[p])+'</div>';
+  return '<div class="res dh"><div class="dn p'+(p+1)+'">'+esc(S.names[p])+'</div>'+disp+st+'</div>';
+}
+function drawMid(){
+  const d=S.draw.d,win=d[0]>0&&d[1]>0&&d[0]!==d[1];
+  let mid='';
+  if(win)mid+='<button class="btn go endbtn" data-act="drawgo">Spiel starten</button>';
+  mid+='<div class="pickrow"><span class="cap" style="margin:0">Oder Startspieler direkt wählen:</span>'+
+    '<button class="btn ghost" data-act="first" data-p="0">'+esc(S.names[0])+'</button>'+
+    '<button class="btn ghost" data-act="first" data-p="1">'+esc(S.names[1])+'</button></div>';
+  return mid;
+}
+function drawScreen(){
+  return '<div class="end"><div class="half up" id="dh1">'+drawHalf(1)+'</div><div class="mid" id="dmid">'+drawMid()+
+    '</div><div class="half" id="dh0">'+drawHalf(0)+'</div></div>';
+}
 
 function endHalf(me){
   const o=1-me,pts=matchPts(S.sheet);
@@ -339,19 +466,31 @@ function endHalf(me){
 function renderOverlay(){
   let h='';
   if(S.phase==='start'){
-    h='<div class="box"><h1>Würfelpoker</h1><p>Zwei Spieler, ein iPad. Nach jedem Zug dreht sich der Tisch zum nächsten Spieler.</p>'+
-      '<label for="n1">Spieler 1 <span>sitzt unten</span></label><input id="n1" maxlength="14" autocomplete="off" value="'+esc(S.names[0])+'">'+
-      '<label for="n2">Spieler 2 <span>sitzt gegenüber</span></label><input id="n2" maxlength="14" autocomplete="off" value="'+esc(S.names[1])+'">'+
-      '<button class="btn go" data-act="start">Spiel starten</button>'+
-      '<button class="btn ghost" data-act="sound" style="margin-top:.6em">Ton: '+(snd?'an':'aus')+'</button>'+RULES+'</div>';
+    const two=S.mode==='2v2';
+    const inp=(id,v,l)=>'<input id="'+id+'" maxlength="14" autocomplete="off" value="'+esc(v)+'" aria-label="'+l+'">';
+    h='<div class="box"><h1>Würfelpoker</h1><p>'+(two?'Zwei Teams mit je zwei Spielern, ein iPad. Pro Zug würfeln beide Spieler eines Teams, dann wählt das Team einen der beiden Würfe.':'Zwei Spieler, ein iPad.')+' Nach jedem Zug dreht sich der Tisch zum nächsten (im Menü abschaltbar).</p>'+
+      '<label>Modus</label><div class="seg"><button class="btn ghost'+(two?'':' sel')+'" data-act="mode" data-m="1v1">1 gegen 1</button>'+
+      '<button class="btn ghost'+(two?' sel':'')+'" data-act="mode" data-m="2v2">2 gegen 2</button></div>'+
+      (two?
+        '<label for="t1">Team 1 <span>sitzt unten · erster Name würfelt zuerst</span></label><div class="two">'+inp('t1',S.pn[0],'Team 1, Spieler 1')+inp('t2',S.pn[1],'Team 1, Spieler 2')+'</div>'+
+        '<label for="t3">Team 2 <span>sitzt gegenüber · erster Name würfelt zuerst</span></label><div class="two">'+inp('t3',S.pn[2],'Team 2, Spieler 1')+inp('t4',S.pn[3],'Team 2, Spieler 2')+'</div>':
+        '<label for="n1">Spieler 1 <span>sitzt unten</span></label>'+inp('n1',S.sn[0],'Spieler 1')+
+        '<label for="n2">Spieler 2 <span>sitzt gegenüber</span></label>'+inp('n2',S.sn[1],'Spieler 2'))+
+      '<button class="btn go" data-act="start">Weiter: Startspieler festlegen</button>'+
+      '<button class="btn ghost" data-act="sound" style="margin-top:.6em">Ton: '+(snd?'an':'aus')+'</button>'+
+      '<button class="btn ghost" data-act="flip" style="margin-top:.6em">Tisch drehen: '+(flipOn?'an':'aus')+'</button>'+
+      RULES+'</div>';
   }else if(S.phase==='end'){
     h='<div class="end"><div class="half up">'+endHalf(1)+'</div>'+
       '<button class="btn go endbtn" data-act="again">Neues Spiel</button>'+
       '<div class="half">'+endHalf(0)+'</div></div>';
+  }else if(S.phase==='draw'){
+    h=drawScreen();
   }else if(ov==='menu'){
     h='<div class="box"><h1>Menü</h1><div class="stack">'+
       '<button class="btn go" data-act="close">Weiterspielen</button>'+
       '<button class="btn ghost" data-act="sound">Ton: '+(snd?'an':'aus')+'</button>'+
+      '<button class="btn ghost" data-act="flip">Tisch drehen: '+(flipOn?'an':'aus')+'</button>'+
       '<button class="btn ghost" data-act="rules">Regeln</button>'+
       '<button class="btn '+(confirmNew?'warn':'ghost')+'" data-act="newgame">'+(confirmNew?'Wirklich? Spielstand geht verloren':'Neues Spiel')+'</button></div></div>';
   }else if(ov==='rules'){
@@ -362,7 +501,7 @@ function renderOverlay(){
 }
 
 function render(){
-  app.classList.toggle('flip',S.phase==='play'&&S.cur===1);
+  app.classList.toggle('flip',flipOn&&S.phase==='play'&&S.cur===1);
   app.classList.toggle('t2',S.cur===1);
   renderSheet();renderPanel();renderOverlay();
 }
@@ -371,6 +510,14 @@ function render(){
 let snd=true;
 try{snd=localStorage.getItem('wuerfelpoker-sound')!=='off';}catch(e){}
 let actx=null;
+let flipOn=true;
+try{flipOn=localStorage.getItem('wuerfelpoker-flip')!=='off';}catch(e){}
+function toggleFlip(){
+  readStart();
+  flipOn=!flipOn;
+  try{localStorage.setItem('wuerfelpoker-flip',flipOn?'on':'off');}catch(e){}
+  render();
+}
 function ac(){
   if(!snd)return null;
   try{
@@ -419,7 +566,7 @@ function sndYeah(){
   });
 }
 function toggleSound(){
-  if(S.phase==='start'){const a=$('#n1'),b=$('#n2');if(a&&b)S.names=[a.value,b.value];}
+  readStart();
   snd=!snd;
   try{localStorage.setItem('wuerfelpoker-sound',snd?'on':'off');}catch(e){}
   if(snd)sndRoll(1);
@@ -428,7 +575,7 @@ function toggleSound(){
 
 /* ---------- Aktionen ---------- */
 function roll(){
-  if(busy||S.phase!=='play'||S.rolls>=3)return;
+  if(busy||S.phase!=='play'||S.decide||S.rolls>=3)return;
   if(S.rolls>0&&S.held.every(Boolean))return;
   const first=S.rolls===0,idx=[];
   for(let i=0;i<5;i++)if(first||!S.held[i])idx.push(i);
@@ -446,36 +593,64 @@ function roll(){
   },65);
 }
 function hold(i){
-  if(busy||S.phase!=='play'||S.rolls<1||S.rolls>=3)return;
+  if(busy||S.phase!=='play'||S.decide||S.rolls<1||S.rolls>=3)return;
   S.held[i]=!S.held[i];save();renderDice(false);renderPanel();
 }
 function pick(r,f){
-  if(busy||S.phase!=='play'||S.rolls<1||S.sheet[S.cur][r][f])return;
+  if(busy||S.phase!=='play'||!canPick()||S.sheet[S.cur][r][f])return;
   S.sel=(S.sel&&S.sel.r===r&&S.sel.f===f)?null:{r:r,f:f};
   save();renderSheet();renderPanel();
 }
 function commit(){
   if(busy||!S.sel||S.phase!=='play')return;
-  const r=S.sel.r,f=S.sel.f,served=srv();
-  const v=score(S.dice,served,F[f].k);
+  const r=S.sel.r,f=S.sel.f,served=curServed();
+  const v=score(curDice(),served,F[f].k);
   S.sheet[S.cur][r][f]={v:v,s:served&&v>0&&COMBO.indexOf(F[f].k)>-1};
   S.sel=null;
   if(isFull(S.sheet)){S.phase='end';save();render();return;}
   busy=true;
   render();
   setTimeout(()=>{
+    S.sub=0;S.lock=null;S.decide=false;S.cand=null;S.useIdx=1;
     S.cur=1-S.cur;S.rolls=0;S.all5=false;S.held=[false,false,false,false,false];S.dice=[0,0,0,0,0];
     save();render();
     setTimeout(()=>{busy=false;render();},950);
   },700);
 }
+function lockIn(){
+  if(busy||S.phase!=='play'||S.mode!=='2v2'||S.decide||S.rolls<1)return;
+  const cur={dice:S.dice.slice(),all5:!!S.all5};
+  if(S.sub===0){S.lock=cur;S.sub=1;}
+  else{S.cand=[S.lock,cur];S.decide=true;S.useIdx=1;}
+  S.sel=null;S.rolls=0;S.all5=false;S.held=[false,false,false,false,false];S.dice=[0,0,0,0,0];
+  save();render();
+}
+function useSet(k){
+  if(busy||S.phase!=='play'||!S.decide||(k!==0&&k!==1))return;
+  S.useIdx=k;S.sel=null;save();renderSheet();renderPanel();
+}
+function readStart(){
+  if(S.phase!=='start')return;
+  const g=id=>{const e=$('#'+id);return e?e.value:null;};
+  if(S.mode==='2v2'){S.pn=['t1','t2','t3','t4'].map((id,k)=>{const v=g(id);return v===null?S.pn[k]:v;});}
+  else{const a=g('n1'),b=g('n2');if(a!==null&&b!==null)S.sn=[a,b];}
+}
 function startGame(){
-  const a=($('#n1').value||'').trim().slice(0,14)||'Spieler 1';
-  const b=($('#n2').value||'').trim().slice(0,14)||'Spieler 2';
-  S=fresh([a,b]);S.phase='play';ov=null;save();render();
+  readStart();
+  const clean=(v,k)=>(v||'').trim().slice(0,14)||('Spieler '+(k+1));
+  if(S.mode==='2v2'){
+    const p=S.pn.map(clean),T=[[p[0],p[1]],[p[2],p[3]]],sn=S.sn;
+    S=fresh([p[0]+' & '+p[1],p[2]+' & '+p[3]]);
+    S.mode='2v2';S.team=T;S.pn=p;S.sn=sn;
+  }else{
+    const n=S.sn.map(clean),pn=S.pn;
+    S=fresh(n);S.pn=pn;
+  }
+  S.phase='draw';ov=null;save();render();
 }
 function newGame(){
-  S=fresh(S.names);ov=null;confirmNew=false;save();render();
+  const m=S.mode||'1v1',pn=S.pn||['Spieler 1','Spieler 2','Spieler 3','Spieler 4'],sn=(S.sn||S.names).slice(0,2);
+  S=fresh(sn);S.mode=m;S.pn=pn;ov=null;confirmNew=false;save();render();
 }
 
 app.addEventListener('click',e=>{
@@ -486,9 +661,16 @@ app.addEventListener('click',e=>{
     case 'hold':hold(+b.dataset.i);break;
     case 'pick':pick(+b.dataset.r,+b.dataset.f);break;
     case 'ok':commit();break;
+    case 'lock':lockIn();break;
+    case 'useset':useSet(+b.dataset.k);break;
+    case 'mode':readStart();if(S.phase==='start'&&(b.dataset.m==='1v1'||b.dataset.m==='2v2')){S.mode=b.dataset.m;renderOverlay();}break;
     case 'menu':ov='menu';confirmNew=false;renderOverlay();break;
     case 'close':ov=null;confirmNew=false;renderOverlay();break;
     case 'sound':toggleSound();break;
+    case 'flip':toggleFlip();break;
+    case 'drawroll':drawRoll(+b.dataset.p);break;
+    case 'first':startPlay(+b.dataset.p);break;
+    case 'drawgo':if(S.draw.d[0]&&S.draw.d[1]&&S.draw.d[0]!==S.draw.d[1])startPlay(S.draw.d[0]>S.draw.d[1]?0:1);break;
     case 'rules':ov='rules';renderOverlay();break;
     case 'newgame':if(confirmNew)newGame();else{confirmNew=true;renderOverlay();}break;
     case 'again':newGame();break;
